@@ -36,6 +36,30 @@ uvicorn app.main:app --reload
 
 Open the API docs at http://127.0.0.1:8000/docs.
 
+## Frontend quick start
+
+Requires Node.js 20+.
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. During development, Vite proxies `/api` and `/health`
+requests to the backend at `http://127.0.0.1:8000`, so start the backend in a
+separate terminal first.
+
+```powershell
+npm test      # frontend tests (Vitest)
+npm run build # type-check and production build
+```
+
+The frontend currently includes the security dashboard, working URL Scanner
+connected to `POST /api/v1/scan/url`, local scan history and detailed reports.
+Deep Scan, File Scanner, and Android APK Scanner are present as clearly labeled
+"Coming soon" pages until their backend analyzers exist.
+
 ## Development principles
 
 - Never execute uploaded files or visit submitted URLs automatically.
@@ -46,4 +70,5 @@ Open the API docs at http://127.0.0.1:8000/docs.
 
 ## Status
 
-Initial repository foundation. Scanner integrations and the frontend will be implemented incrementally and covered by tests.
+- Backend: URL phishing detection engine, explainable 0–100 scoring, and `POST /api/v1/scan/url` are implemented and covered by pytest.
+- Frontend: dark security dashboard, working URL Scanner, local scan history, and detailed reports are implemented and covered by Vitest. Deep Scan, File Scanner, and Android APK Scanner are clearly labeled as coming soon.

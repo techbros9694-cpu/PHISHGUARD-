@@ -21,8 +21,17 @@ build/
 .DS_Store
 Thumbs.db
 
+# Node / frontend
+node_modules/
+coverage/
+*.tsbuildinfo
+
 # Uploads and scan artifacts
 storage/
 uploads/
 reports/generated/
 *.log
+
+# Rust build artifacts
+/src-tauri/target/
+
