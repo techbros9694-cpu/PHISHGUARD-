@@ -93,7 +93,7 @@ SUSPICIOUS_KEYWORDS = frozenset(
 # This is a small, static allowlist used only to detect brand names placed on
 # unrelated hostnames; it is not a reputation service.
 BRAND_DOMAINS: dict[str, tuple[str, ...]] = {
-    "amazon": ("amazon.com", "amazon.in", "amazon.co.uk", "amazon.de", "amazon.ca"),
+    "amazon": ("amazon.com", "amazon.in", "amazon.co.uk", "amazon.ca"),
     "apple": ("apple.com", "icloud.com"),
     "binance": ("binance.com",),
     "coinbase": ("coinbase.com",),
@@ -222,9 +222,17 @@ class URLHeuristicAnalyzer:
         host = self.parsed.hostname
         if self.parsed.ip_version == 6:
             host = f"[{host}]"
-        scope = ""
-        if self.parsed.is_private_ip:
-            scope = " The address is in a private, loopback, or link-local range."
+        ip_class = self.parsed.ip_class  # new refined classification from validator
+        # Map the ip_class to a user-friendly scope message and explanation
+        scope_messages = {
+            "private": " The address is in a private, local network range.",
+            "loopback": " The address is the loopback address (127.0.0.1 / ::1).",
+            "link_local": " The address is a link-local address (169.254.x.x).",
+            "reserved": " The address is in a reserved/TEST-NET range.",
+            "public": " The address is in a public routable range.",
+        }
+        scope = scope_messages.get(ip_class, " The address is in an unknown range.")
+        ip_type_label = ip_class if ip_class else "public"
         return [
             Finding(
                 id="ip_literal_host",
@@ -236,7 +244,8 @@ class URLHeuristicAnalyzer:
                 explanation=(
                     "Legitimate public services normally use recognizable domain names. "
                     "IP-address links hide the organization identity and are commonly used "
-                    "in phishing, though they can also be legitimate for testing or internal systems."
+                    "in phishing, though they can also be legitimate for testing or internal systems. "
+                    f"This appears to be a {ip_type_label} IP address."
                 ),
             )
         ]
@@ -333,9 +342,9 @@ class URLHeuristicAnalyzer:
                         "Internationalized domain names support non-Latin languages, but visually "
                         "similar characters can be used to imitate a trusted domain (homograph attack). "
                         "The normalized URL shows the punycode form."
-                    ),
+                        ),
+                    )
                 )
-            )
 
         punycode_labels = [label for label in self.parsed.hostname.split(".") if label.startswith("xn--")]
         if punycode_labels:
@@ -351,9 +360,9 @@ class URLHeuristicAnalyzer:
                         "Punycode labels (xn--) encode internationalized characters and can visually "
                         "resemble ordinary Latin domains. Inspect the decoded form carefully; punycode "
                         "itself is legitimate and not proof of malicious intent."
-                    ),
+                        ),
+                    )
                 )
-            )
 
         inspect_host = unicode_host if has_non_ascii else _decode_idna_host(self.parsed.hostname)
         scripts = {
@@ -373,14 +382,14 @@ class URLHeuristicAnalyzer:
                     evidence=(
                         f"The hostname mixes Latin characters with {', '.join(suspicious).title()} "
                         f"characters: {inspect_host}"
-                    ),
+                        ),
                     explanation=(
                         "Mixing Latin letters with visually similar characters from another script is "
                         "a common homograph technique used to imitate trusted domains. Legitimate "
                         "mixed-script domains are uncommon and should be verified independently."
-                    ),
+                        ),
+                    )
                 )
-            )
         return findings
 
     def _check_port(self) -> list[Finding]:
@@ -421,9 +430,9 @@ class URLHeuristicAnalyzer:
                 explanation=(
                     "Single-label hostnames usually refer to local network names or internal hosts. "
                     "They cannot identify a public organization and should not be treated as a public website."
-                ),
-            )
-        ]
+                    ),
+                )
+            ]
 
     def _analysis_text(self, decoded: bool = True) -> str:
         raw = f"{self.parsed.hostname} {self.parsed.path} {self.parsed.query} {self.parsed.fragment}"
@@ -448,9 +457,9 @@ class URLHeuristicAnalyzer:
                     "Phishing pages often include words such as login, verify, secure, or account "
                     "in the domain or path to appear legitimate or urgent. Such words are also common "
                     "on genuine websites, so this indicator alone is not proof of phishing."
-                ),
-            )
-        ]
+                    ),
+                )
+            ]
 
     def _brand_tokens_in_host(self) -> dict[str, list[str]]:
         host_tokens = _tokenize(self.parsed.hostname)
@@ -497,15 +506,15 @@ class URLHeuristicAnalyzer:
                         f"Hostname '{self.parsed.hostname}' contains brand name(s) "
                         f"{', '.join(sorted(host_suspected))} but does not match known official "
                         f"domain(s) for that brand. Details: {detail}."
-                    ),
+                        ),
                     explanation=(
                         "Placing a well-known brand name in a domain or subdomain that is not operated "
                         "by that brand is a common phishing pattern. The official-domain allowlist is "
                         "static and small; verify the organization through independent channels. "
                         "This finding is a heuristic indicator, not a confirmed impersonation."
-                    ),
+                        ),
+                    )
                 )
-            )
 
         path_query_tokens = set(_tokenize(_safe_unquote(f"{self.parsed.path} {self.parsed.query}")))
         path_suspected = sorted(
@@ -525,14 +534,14 @@ class URLHeuristicAnalyzer:
                         f"The path or query references brand name(s) {', '.join(path_suspected)} "
                         f"on host '{self.parsed.hostname}', which is not a known official domain for "
                         "that brand."
-                    ),
+                        ),
                     explanation=(
                         "Phishing URLs sometimes include a trusted brand in the path (for example "
                         "'/paypal/login') so a casual glance looks legitimate. Some legitimate sites "
                         "also reference brands in articles or links, so verify the context."
-                    ),
+                        ),
+                    )
                 )
-            )
         return findings
 
     def _check_encoding(self) -> list[Finding]:
@@ -559,9 +568,9 @@ class URLHeuristicAnalyzer:
                     "Heavy or double percent-encoding can hide suspicious characters and parameters "
                     "from casual inspection. Normal URLs occasionally contain a few encoded "
                     "characters, so this is only a heuristic indicator."
-                ),
-            )
-        ]
+                    ),
+                )
+            ]
 
     def _check_length(self) -> list[Finding]:
         length = len(self.parsed.original_url)
@@ -587,6 +596,6 @@ class URLHeuristicAnalyzer:
                     "Very long URLs can be used to hide deceptive parameters or push the real "
                     "destination out of view in address bars and link previews. Legitimate URLs "
                     "can also be long, so length alone is not proof of phishing."
-                ),
-            )
-        ]
+                    ),
+                )
+            ]

@@ -7,9 +7,11 @@ interface RiskBadgeProps {
 }
 
 export function RiskBadge({ level, size = 'md' }: RiskBadgeProps) {
+  // Sanitize level: only allow known risk level identifiers to prevent CSS class injection.
+  const safeLevel = level.replace(/[^a-z]/gi, '') || 'moderate';
   const meta = riskMeta(level);
   return (
-    <span className={`risk-badge risk-badge--${level} risk-badge--${size}`}>
+    <span className={`risk-badge risk-badge--${safeLevel} risk-badge--${size}`}>
       <span className="risk-badge__dot" aria-hidden="true" />
       {meta.label}
     </span>

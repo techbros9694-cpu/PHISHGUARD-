@@ -163,8 +163,44 @@ def _validate_port(parts: SplitResult) -> tuple[int | None, bool]:
     return port, has_explicit_port
 
 
-def _normalize_host(raw_host: str) -> tuple[str, bool, int | None, bool | None]:
-    """Return (normalized_host, is_ip, ip_version, is_private_ip)."""
+def _classify_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+    """Classify an IP address as private, loopback, link-local, reserved, or public.
+
+    Returns one of: "private", "loopback", "link_local", "reserved", "public".
+    This uses RFC 1918 definitions for private and checks loopback/link-local
+    separately from TEST-NET reserved ranges.
+    """
+    if ip.is_loopback:
+        return "loopback"
+    if ip.is_link_local:
+        return "link_local"
+    if ip.is_private:
+        # ip.is_private also returns True for TEST-NET ranges (192.0.2.x,
+        # 198.51.100.x, 203.0.113.x) which are reserved, not RFC 1918 private.
+        # Exclude those.
+        if ip.version == 4:
+            if ip in ipaddress.IPv4Network("192.0.2.0/24") or \
+               ip in ipaddress.IPv4Network("198.51.100.0/24") or \
+               ip in ipaddress.IPv4Network("203.0.113.0/24"):
+                return "reserved"
+        return "private"
+    if ip.version == 4:
+        # Check for other reserved ranges not caught by is_private
+        if ip in ipaddress.IPv4Network("224.0.0.0/4"):  # multicast
+            return "reserved"
+        if ip in ipaddress.IPv4Network("127.0.0.0/8"):  # already caught by loopback, but safety net
+            return "loopback"
+        if ip in ipaddress.IPv4Network("169.254.0.0/16"):  # link-local (already caught)
+            return "link_local"
+        if ip in ipaddress.IPv4Network("255.255.255.255/32"):  # broadcast
+            return "reserved"
+        if ip in ipaddress.IPv4Network("0.0.0.0/8"):  # default route
+            return "reserved"
+    return "public"
+
+
+def _normalize_host(raw_host: str) -> tuple[str, bool, int | None, str | None]:
+    """Return (normalized_host, is_ip, ip_version, ip_class)."""
     if not raw_host:
         _fail("URL is missing a hostname.", "missing_host")
 
@@ -184,12 +220,8 @@ def _normalize_host(raw_host: str) -> tuple[str, bool, int | None, bool | None]:
         ip = None
 
     if ip is not None:
-        is_private: bool | None
-        if ip.version == 4:
-            is_private = ip.is_private or ip.is_loopback or ip.is_link_local
-        else:
-            is_private = ip.is_private or ip.is_loopback or ip.is_link_local
-        return ip.compressed, True, ip.version, is_private
+        ip_class = _classify_ip(ip)
+        return ip.compressed, True, ip.version, ip_class
 
     # IDNA convert internationalized hostnames to ASCII/punycode.
     try:
@@ -234,7 +266,7 @@ def normalize_url(raw: str) -> ParsedURL:
         unicode_hostname = unicode_hostname[:-1]
 
     port, has_explicit_port = _validate_port(parts)
-    hostname, is_ip, ip_version, is_private_ip = _normalize_host(raw_hostname)
+    hostname, is_ip, ip_version, ip_class = _normalize_host(raw_hostname)
     userinfo = _extract_userinfo(parts)
 
     # Rebuild the authority deterministically.
@@ -263,6 +295,7 @@ def normalize_url(raw: str) -> ParsedURL:
         )
 
     host_labels = tuple(hostname.split(".")) if not is_ip else ()
+    # ip_class is the 4th return value from _normalize_host
     return ParsedURL(
         original_url=prepared,
         normalized_url=normalized,
@@ -278,6 +311,6 @@ def normalize_url(raw: str) -> ParsedURL:
         userinfo=userinfo,
         is_ip=is_ip,
         ip_version=ip_version,
-        is_private_ip=is_private_ip,
+        ip_class=ip_class,
         host_labels=host_labels,
     )

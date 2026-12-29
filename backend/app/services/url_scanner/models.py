@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
+IP_CLASS_CHOICES = frozenset({"private", "loopback", "link_local", "reserved", "public"})
+
+
 @dataclass(frozen=True)
 class ParsedURL:
     """Normalized, validated representation of a submitted URL.
@@ -26,7 +29,7 @@ class ParsedURL:
     userinfo: str | None
     is_ip: bool
     ip_version: int | None
-    is_private_ip: bool | None
+    ip_class: str | None  # one of: "private", "loopback", "link_local", "reserved", "public"
     host_labels: tuple[str, ...] = field(default_factory=tuple)
 
 

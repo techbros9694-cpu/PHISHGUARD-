@@ -171,7 +171,7 @@ def test_private_ipv6_literal_indicator():
     ids = finding_ids(result.findings)
     assert {"missing_https", "ip_literal_host", "unusual_port", "suspicious_keywords"} <= ids
     ip_finding = next(f for f in result.findings if f.id == "ip_literal_host")
-    assert "private, loopback, or link-local" in ip_finding.evidence
+    assert "loopback" in ip_finding.evidence
 
 
 def test_userinfo_at_symbol_indicator_and_true_destination():
@@ -397,3 +397,76 @@ def test_scan_performs_no_network_access(monkeypatch):
 
     result = scan_url("https://paypal-login-secure.xyz/verify")
     assert result.safety_score < 100
+
+
+# ---------------------------------------------------------------------------
+# Focused Security & Accuracy Audit Tests (IP Types, Ports, Impersonation)
+# ---------------------------------------------------------------------------
+
+
+def test_ip_address_classification_granular_types():
+    # Private IP
+    res_private = scan_url("https://192.168.1.1/admin")
+    ip_find_priv = next(f for f in res_private.findings if f.id == "ip_literal_host")
+    assert "private IP address" in ip_find_priv.explanation
+    assert ip_find_priv.assessment_type == "heuristic_indicator"
+
+    # Loopback IP
+    res_loopback = scan_url("https://127.0.0.1:8080/")
+    ip_find_loop = next(f for f in res_loopback.findings if f.id == "ip_literal_host")
+    assert "loopback IP address" in ip_find_loop.explanation
+
+    # Link-local IP
+    res_link = scan_url("https://169.254.10.20/")
+    ip_find_link = next(f for f in res_link.findings if f.id == "ip_literal_host")
+    assert "link_local IP address" in ip_find_link.explanation
+
+    # Reserved TEST-NET IP
+    res_res = scan_url("https://192.0.2.1/")
+    ip_find_res = next(f for f in res_res.findings if f.id == "ip_literal_host")
+    assert "reserved IP address" in ip_find_res.explanation
+
+    # Public IP
+    res_pub = scan_url("https://8.8.8.8/")
+    ip_find_pub = next(f for f in res_pub.findings if f.id == "ip_literal_host")
+    assert "public IP address" in ip_find_pub.explanation
+
+
+def test_http_transport_weakness_framing():
+    result = scan_url("http://example.com/")
+    finding = next(f for f in result.findings if f.id == "missing_https")
+    assert finding.category == "transport_security"
+    assert "transport weakness indicator, not proof" in finding.explanation
+    assert finding.severity == "medium"
+
+
+def test_unusual_port_contextual_risk():
+    result = scan_url("https://example.com:8443/")
+    finding = next(f for f in result.findings if f.id == "unusual_port")
+    assert "legitimate development and internal services" in finding.explanation
+
+
+def test_brand_impersonation_allowlist_vs_suspicious_patterns():
+    # Official domain: no impersonation finding
+    official = scan_url("https://accounts.google.com/login")
+    assert not any(f.category == "brand_impersonation" for f in official.findings)
+
+    # Subdomain impersonation on attacker domain
+    impersonated = scan_url("https://paypal.com.attacker.com/login")
+    host_finding = next(f for f in impersonated.findings if f.id == "brand_impersonation_host")
+    assert "paypal" in host_finding.evidence
+    assert host_finding.assessment_type == "heuristic_indicator"
+
+    # Brand in path on unrelated domain
+    path_impersonated = scan_url("https://unrelated-domain.com/paypal/signin")
+    path_finding = next(f for f in path_impersonated.findings if f.id == "brand_impersonation_path")
+    assert "paypal" in path_finding.evidence
+
+
+def test_duplicate_indicator_prevention_and_bounds():
+    # Requesting the same URL with multiple redundant indicators ensures no duplicated finding IDs
+    result = scan_url("http://paypal-login.paypal-secure.com/paypal/login")
+    finding_ids_set = set(f.id for f in result.findings)
+    assert len(finding_ids_set) == len(result.findings)  # no duplicate IDs
+    assert 0 <= result.safety_score <= 100
+
