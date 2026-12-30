@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { RiskLevel } from '../types/scan';
 
 interface ScoreGaugeProps {
@@ -11,6 +12,10 @@ export function ScoreGauge({ score, level, label = 'Safety score' }: ScoreGaugeP
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - safeScore / 100);
+  const gaugeStyle = {
+    '--gauge-circumference': circumference,
+    '--gauge-offset': dashOffset,
+  } as CSSProperties;
 
   return (
     <div
@@ -27,6 +32,7 @@ export function ScoreGauge({ score, level, label = 'Safety score' }: ScoreGaugeP
           r={radius}
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
+          style={gaugeStyle}
         />
       </svg>
       <div className="score-gauge__center" aria-hidden="true">
